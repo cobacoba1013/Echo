@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Number Echo</title>
+
+<style>
+* {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+
+body {
+    margin: 0;
+    background: #f2f2f2;
+    font-family: Arial, sans-serif;
+    display: flex;
+    justify-content: center;
+    color: #111;
+}
+
+.game {
+    width: 100%;
+    max-width: 430px;
+    min-height: 100vh;
+    padding: 25px 18px;
+    text-align: center;
+}
+
+h1 {
+    margin: 5px 0 20px;
+    font-size: 34px;
+    letter-spacing: 1px;
+}
+
+.target {
+    font-size: 18px;
+    margin-bottom: 8px;
+}
+
+.target-number {
+    font-size: 42px;
+    font-weight: bold;
+}
+
+.stats {
+    display: flex;
+    justify-content: space-between;
+    margin: 18px 5px;
+    font-size: 16px;
+}
+
+.board {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 9px;
+    margin: 15px 0;
+}
+
+.tile {
+    aspect-ratio: 1;
+    border: none;
+    border-radius: 16px;
+    background: white;
+    box-shadow: 0 3px 10px rgba(0,0,0,.12);
+    font-size: 30px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.tile.selected {
+    background: #111;
+    color: white;
+    transform: scale(.94);
+}
+
+.message {
+    min-height: 45px;
+    margin: 15px 0;
+    font-size: 17px;
+    font-weight: bold;
+}
+
+.buttons {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+}
+
+.action {
+    border: none;
+    border-radius: 12px;
+    padding: 13px 20px;
+    background: #111;
+    color: white;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+.rules {
+    margin-top: 22px;
+    padding: 15px;
+    background: white;
+    border-radius: 14px;
+    text-align: left;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.win {
+    background: #d9ffd9;
+}
+</style>
+</head>
+
+<body>
+
+<div class="game">
+
+<h1>NUMBER ECHO</h1>
+
+<div class="target">
+TARGET
+<div class="target-number" id="target">24</div>
+</div>
+
+<div class="stats">
+<span>MOVES: <b id="moves">0</b></span>
+<span>ECHO: <b>+1</b></span>
+</div>
+
+<div class="board" id="board"></div>
+
+<div class="message" id="message">
+Tap two touching numbers.
+</div>
+
+<div class="buttons">
+<button class="action" onclick="undo()">UNDO</button>
+<button class="action" onclick="newGame()">NEW GAME</button>
+</div>
+
+<div class="rules">
+<b>How to play:</b><br>
+Tap two numbers that are next to each other.
+They combine into their sum.
+Then the Echo gives nearby numbers +1.
+Reach the target number to win!
+</div>
+
+</div>
+
+<script>
+
+let board = [];
+let selected = [];
+let moves = 0;
+let history = [];
+
+const target = 24;
+
+const startingBoard = [
+    3, 6, 2,
+    4, 8, 5,
+    7, 1, 9
+];
+
+function newGame() {
+    board = [...startingBoard];
+    selected = [];
+    moves = 0;
+    history = [];
+
+    document.getElementById("message").classList.remove("win");
+    message("Tap two touching numbers.");
+    render();
+}
+
+function saveState() {
+    history.push({
+        board: [...board],
+        moves: moves
+    });
+}
+
+function undo() {
+    if (history.length === 0) {
+        message("There is nothing to undo.");
+        return;
+    }
+
+    let previous = history.pop();
+    board = previous.board;
+    moves = previous.moves;
+    selected = [];
+
+    document.getElementById("message").classList.remove("win");
+    message("Move undone.");
+    render();
+}
+
+function areNeighbors(a, b) {
+    let rowA = Math.floor(a / 3);
+    let colA = a % 3;
+    let rowB = Math.floor(b / 3);
+    let colB = b % 3;
+
+    return Math.abs(rowA - rowB) + Math.abs(colA - colB) === 1;
+}
+
+function chooseTile(index) {
+    if (selected.length === 0) {
+        selected.push(index);
+        render();
+        return;
+    }
+
+    if (selected[0] === index) {
+        selected = [];
+        render();
+        return;
+    }
+
+    if (!areNeighbors(selected[0], index)) {
+        selected = [index];
+        message("Those numbers aren't touching.");
+        render();
+        return;
+    }
+
+    combine(selected[0], index);
+}
+
+function combine(first, second) {
+    saveState();
+
+    let newNumber = board[first] + board[second];
+
+    board[first] = newNumber;
+    board[second] = (newNumber % 9) + 1;
+
+    let affected = new Set();
+
+    [first, second].forEach(index => {
+        let row = Math.floor(index / 3);
+        let col = index % 3;
+
+        const directions = [
+            [-1, 0],
+            [1, 0],
+            [0, -1],
+            [0, 1]
+        ];
+
+        directions.forEach(direction => {
+            let newRow = row + direction[0];
+            let newCol = col + direction[1];
+
+            if (
+                newRow >= 0 &&
+                newRow < 3 &&
+                newCol >= 0 &&
+                newCol < 3
+            ) {
+                affected.add(newRow * 3 + newCol);
+            }
+        });
+    });
+
+    affected.forEach(index => {
+        if (index !== first) {
+            board[index] += 1;
+        }
+    });
+
+    moves++;
+    selected = [];
+    render();
+
+    if (board.includes(target)) {
+        document.getElementById("message").classList.add("win");
+        message("🎉 YOU REACHED 24! Great job!");
+    } else {
+        message("✨ Echo activated! Nearby numbers got +1.");
+    }
+}
+
+function message(text) {
+    document.getElementById("message").textContent = text;
+}
+
+function render() {
+    document.getElementById("moves").textContent = moves;
+
+    let boardElement = document.getElementById("board");
+    boardElement.innerHTML = "";
+
+    board.forEach((number, index) => {
+        let tile = document.createElement("button");
+        tile.className = "tile";
+
+        if (selected.includes(index)) {
+            tile.classList.add("selected");
+        }
+
+        tile.textContent = number;
+        tile.onclick = function() {
+            chooseTile(index);
+        };
+
+        boardElement.appendChild(tile);
+    });
+}
+
+newGame();
+
+</script>
+
+</body>
+</html>
